@@ -152,6 +152,20 @@ addColumn("venues", "comped_by TEXT");
 addColumn("admins", "comped_at TEXT");
 addColumn("admins", "comped_by TEXT");
 
+// Apple StoreKit 2 subscription for this space. Nullable so existing rows and
+// the Stripe stub stay untouched. The original transaction id is unique when
+// set, so one App Store subscription cannot unlock two spaces.
+addColumn("venues", "billing_provider TEXT");
+addColumn("venues", "apple_original_transaction_id TEXT");
+addColumn("venues", "apple_product_id TEXT");
+addColumn("venues", "apple_expires_at TEXT");
+addColumn("venues", "apple_environment TEXT");
+db.exec(
+  `CREATE UNIQUE INDEX IF NOT EXISTS venues_apple_original_transaction
+   ON venues (apple_original_transaction_id)
+   WHERE apple_original_transaction_id IS NOT NULL`,
+);
+
 function backfillAdminNames(): void {
   const rows = db
     .prepare(

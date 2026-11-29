@@ -41,6 +41,8 @@ import {
   listVenuesForOwner,
   logoData,
   markPaid,
+  applyAppleSubscription,
+  AppleSubscriptionInUseError,
   metricsFor,
   nearbyVenues,
   randomJoinCode,
@@ -49,6 +51,7 @@ import {
   ownerComped,
 } from "./venues";
 import { listSuperAdminSpaces, listSuperAdminUsers, platformStats, setComp } from "./super-admin";
+import { AppleIapError, verifyAppleSignedTransaction } from "./apple-iap";
 import { FREE_RADIUS_METERS, UPGRADE_BLURB } from "@phone-silent/shared";
 import {
   sendOwnerContactRequest,
@@ -706,6 +709,50 @@ app.post("/admin/venues/:id/upgrade", async (c) => {
       interval,
     },
   });
+});
+
+/** StoreKit 2 signed transaction. Marks this space paid when the receipt is still active. */
+app.post("/admin/venues/:id/iap/apple/verify", async (c) => {
+  const auth = requireAdmin(c);
+  if (!auth) return c.json({ error: "Sign in required" }, 401);
+  const existing = getVenue(c.req.param("id"));
+  if (!existing || !listVenuesForOwner(auth.admin.id).some((item) => item.id === existing.id)) {
+    return c.json({ error: "Space not found" }, 404);
+  }
+  const blocked = manageBlocked(c, auth.admin.emailVerified);
+  if (blocked) return blocked;
+  const body = z
+    .object({ jws: z.string().trim().min(1).max(100_000) })
+    .safeParse(await c.req.json().catch(() => null));
+  if (!body.success) {
+    return c.json({ error: "Check the App Store receipt.", code: "invalid_jws" }, 400);
+  }
+  try {
+    const transaction = verifyAppleSignedTransaction(body.data.jws);
+    const applied = applyAppleSubscription(existing.id, transaction);
+    if (!applied) return c.json({ error: "Space not found" }, 404);
+    return c.json({
+      venue: applied.venue,
+      billing: {
+        provider: "apple",
+        productId: transaction.productId,
+        originalTransactionId: transaction.originalTransactionId,
+        transactionId: transaction.transactionId,
+        environment: transaction.environment,
+        interval: transaction.interval,
+        expiresAt: transaction.expiresAt,
+        restored: applied.restored,
+      },
+    });
+  } catch (err) {
+    if (err instanceof AppleIapError) {
+      return c.json({ error: err.message, code: err.code }, 400);
+    }
+    if (err instanceof AppleSubscriptionInUseError) {
+      return c.json({ error: err.message, code: err.code }, 409);
+    }
+    throw err;
+  }
 });
 
 app.post("/admin/venues/:id/fence-walk", async (c) => {
