@@ -27,6 +27,11 @@ export type VenueRow = {
   polygon: string | null;
   logo_data: string | null;
   billing_interval: string | null;
+  billing_provider: string | null;
+  apple_original_transaction_id: string | null;
+  apple_product_id: string | null;
+  apple_expires_at: string | null;
+  apple_environment: string | null;
   activate_on_verify: number;
   claim_released: number;
   comped_at?: string | null;
@@ -266,7 +271,9 @@ export function createVenue(input: {
         owner_id = ?, name = ?, address = ?, lat = ?, lng = ?, radius_meters = ?,
         timezone = ?, join_code = ?, active = ?, plan = ?, polygon = ?,
         billing_interval = ?, logo_data = ?, activate_on_verify = ?, claim_released = 0,
-        comped_at = NULL, comped_by = NULL
+        comped_at = NULL, comped_by = NULL,
+        billing_provider = NULL, apple_original_transaction_id = NULL,
+        apple_product_id = NULL, apple_expires_at = NULL, apple_environment = NULL
        WHERE id = ?`,
     ).run(
       input.ownerId,
@@ -384,6 +391,68 @@ export function markPaid(venueId: string, interval: "month" | "year"): PublicVen
   ).run(interval, venueId);
   touchVenue(venueId);
   return getVenue(venueId);
+}
+
+export class AppleSubscriptionInUseError extends Error {
+  readonly code = "in_use" as const;
+  constructor() {
+    super("That Apple subscription is already linked to another space.");
+    this.name = "AppleSubscriptionInUseError";
+  }
+}
+
+function isUniqueConstraint(err: unknown): boolean {
+  if (!(err instanceof Error)) return false;
+  if (err.message.includes("UNIQUE constraint failed")) return true;
+  return (err as { errcode?: number }).errcode === 19;
+}
+
+/** Mark a space paid from a verified Apple subscription. Same original transaction id on this space is a restore. */
+export function applyAppleSubscription(
+  venueId: string,
+  input: {
+    interval: "month" | "year";
+    originalTransactionId: string;
+    productId: string;
+    expiresAt: string | null;
+    environment: string;
+  },
+): { venue: PublicVenue; restored: boolean } | null {
+  const current = getVenueRow(venueId);
+  if (!current) return null;
+  const restored =
+    current.billing_provider === "apple" &&
+    current.apple_original_transaction_id === input.originalTransactionId;
+  try {
+    const result = db
+      .prepare(
+        `UPDATE venues SET
+          plan = 'paid',
+          billing_interval = ?,
+          billing_provider = 'apple',
+          apple_original_transaction_id = ?,
+          apple_product_id = ?,
+          apple_expires_at = ?,
+          apple_environment = ?
+         WHERE id = ?`,
+      )
+      .run(
+        input.interval,
+        input.originalTransactionId,
+        input.productId,
+        input.expiresAt,
+        input.environment,
+        venueId,
+      );
+    if (Number(result.changes) !== 1) return null;
+  } catch (err) {
+    if (isUniqueConstraint(err)) throw new AppleSubscriptionInUseError();
+    throw err;
+  }
+  touchVenue(venueId);
+  const venue = getVenue(venueId);
+  if (!venue) return null;
+  return { venue, restored };
 }
 
 export function applyWalkFence(venueId: string, points: Coordinates[]): PublicVenue | null {
