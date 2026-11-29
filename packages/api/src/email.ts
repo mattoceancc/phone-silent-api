@@ -205,6 +205,19 @@ export function buildVerificationEmail(input: {
   return { subject, text, html };
 }
 
+const PROJECTOR_SLIDE_URL =
+  "https://phonesilent.com/downloads/phone-silent-projector-slide.png";
+const PRINTABLE_SIGN_URL =
+  "https://phonesilent.com/downloads/phone-silent-printable-sign.pdf";
+
+const VENUE_ASSET_HEADLINE = "Help your guests silence their phones automatically";
+const VENUE_ASSET_BODY =
+  "Your Quiet Space is registered. Download your free Projector Slide (for screens before events) and Printable Sign (for doors and lobbies) so guests know to get Phone Silent.";
+
+function emailButton(href: string, label: string): string {
+  return `<a href="${escapeHtml(href)}" style="display:inline-block;background:#111827;color:#ffffff;text-decoration:none;padding:12px 18px;border-radius:8px;font-weight:600">${escapeHtml(label)}</a>`;
+}
+
 export function buildConfirmationEmail(input: {
   firstName: string;
   spaceName: string;
@@ -224,8 +237,23 @@ export function buildConfirmationEmail(input: {
     "",
     "Plan: Free — a 125 ft quiet zone around your pin.",
     status,
+    "",
+    VENUE_ASSET_HEADLINE,
+    "",
+    VENUE_ASSET_BODY,
+    "",
+    `Download Slide (16:9): ${PROJECTOR_SLIDE_URL}`,
+    `Download Printable Sign (PDF): ${PRINTABLE_SIGN_URL}`,
   ].join("\n");
-  const html = `<div style="font-family:sans-serif;line-height:1.5;white-space:pre-wrap">${escapeHtml(text)}</div>`;
+  const html = `<div style="font-family:sans-serif;line-height:1.5;color:#1a1a1a">
+<p>Hi ${escapeHtml(firstName)},</p>
+<p>${escapeHtml(spaceName)} is registered on Phone Silent.<br>You are the account manager, so you control this space's settings.</p>
+<p>Plan: Free — a 125 ft quiet zone around your pin.<br>${escapeHtml(status)}</p>
+<h2 style="font-size:18px;line-height:1.3;margin:28px 0 8px">${escapeHtml(VENUE_ASSET_HEADLINE)}</h2>
+<p>${escapeHtml(VENUE_ASSET_BODY)}</p>
+<p style="margin:16px 0 8px">${emailButton(PROJECTOR_SLIDE_URL, "Download Slide (16:9)")}</p>
+<p style="margin:8px 0 16px">${emailButton(PRINTABLE_SIGN_URL, "Download Printable Sign (PDF)")}</p>
+</div>`;
   return { subject, text, html };
 }
 
