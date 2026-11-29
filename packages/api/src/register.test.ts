@@ -159,6 +159,15 @@ describe("register a quiet space", { concurrency: 1 }, () => {
       assert.match(log, /"kind":"confirm"/);
       assert.match(log, /account manager/i);
       assert.match(log, /Compiler hall/);
+      assert.match(log, /Help your guests silence their phones automatically/);
+      assert.match(
+        log,
+        /Download Slide \(16:9\): https:\/\/phonesilent\.com\/downloads\/phone-silent-projector-slide\.png/,
+      );
+      assert.match(
+        log,
+        /Download Printable Sign \(PDF\): https:\/\/phonesilent\.com\/downloads\/phone-silent-printable-sign\.pdf/,
+      );
     } finally {
       console.warn = original;
     }
